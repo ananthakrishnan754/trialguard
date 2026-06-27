@@ -5,8 +5,12 @@ import morgan from 'morgan';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import rateLimit from 'express-rate-limit';
+import passport from 'passport';
+import cookieParser from 'cookie-parser';
 import { config } from './config';
 import { connectDatabase } from './config/database';
+import { configurePassport } from './config/passport';
+import authRoutes from './routes/auth';
 
 const app = express();
 
@@ -31,6 +35,9 @@ app.use('/api/gmail/scan', limiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
+// Cookie parsing
+app.use(cookieParser());
+
 // Logging
 if (config.nodeEnv === 'development') {
   app.use(morgan('dev'));
@@ -52,6 +59,14 @@ app.use(session({
     maxAge: 7 * 24 * 60 * 60 * 1000,
   },
 }));
+
+// Passport
+configurePassport();
+app.use(passport.initialize());
+app.use(passport.session());
+
+// Routes
+app.use('/api/auth', authRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {
