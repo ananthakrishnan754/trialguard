@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@config "../tailwind.config.js";
+
+@layer base {
+  body {
+    @apply bg-bg-primary text-text-primary font-sans antialiased;
+  }
+
+  :root {
+    --color-bg-primary: #FAF7F0;
+    --color-bg-surface: #FFFDF8;
+    --color-bg-secondary: #F1EADF;
+    --color-text-primary: #2B2926;
+    --color-text-secondary: #6F6861;
+    --color-border: #DED6C9;
+    --color-accent: #C96442;
+    --color-accent-dark: #9E5A43;
+    --color-sage: #7D8B73;
+    --color-amber: #D89A3D;
+    --color-danger: #B85C50;
+    --color-info: #5C728A;
+  }
+}

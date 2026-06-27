@@ -1,0 +1,72 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import session from 'express-session';
+import MongoStore from 'connect-mongo';
+import rateLimit from 'express-rate-limit';
+import { config } from './config';
+import { connectDatabase } from './config/database';
+
+const app = express();
+
+// Security
+app.use(helmet());
+app.use(cors({
+  origin: config.frontendUrl,
+  credentials: true,
+}));
+
+// Rate limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/auth', limiter);
+app.use('/api/gmail/scan', limiter);
+
+// Body parsing
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// Logging
+if (config.nodeEnv === 'development') {
+  app.use(morgan('dev'));
+}
+
+// Session
+app.use(session({
+  secret: config.sessionSecret,
+  resave: false,
+  saveUninitialized: false,
+  store: MongoStore.create({
+    mongoUrl: config.mongodbUri,
+    collectionName: 'sessions',
+  }),
+  cookie: {
+    httpOnly: true,
+    secure: config.nodeEnv === 'production',
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  },
+}));
+
+// Health check
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Start server
+async function start() {
+  await connectDatabase();
+
+  app.listen(config.port, () => {
+    console.log(`Server running on port ${config.port}`);
+  });
+}
+
+start();
+
+export default app;
