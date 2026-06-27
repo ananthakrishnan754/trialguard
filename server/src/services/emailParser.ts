@@ -28,6 +28,7 @@ const KNOWN_MERCHANTS: Record<string, string> = {
   'adobe': 'Adobe',
   'apple': 'Apple',
   'google': 'Google',
+  'amazon prime': 'Amazon Prime',
   'amazon': 'Amazon',
   'prime': 'Amazon Prime',
   'canva': 'Canva',
@@ -84,7 +85,9 @@ const KNOWN_MERCHANTS: Record<string, string> = {
 
 function normalizeMerchant(name: string): string {
   const lower = name.toLowerCase().trim();
-  for (const [key, normalized] of Object.entries(KNOWN_MERCHANTS)) {
+  // Sort by longest key first to match multi-word entries
+  const sorted = Object.entries(KNOWN_MERCHANTS).sort((a, b) => b[0].length - a[0].length);
+  for (const [key, normalized] of sorted) {
     if (lower.includes(key)) return normalized;
   }
   return name.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
@@ -123,7 +126,7 @@ function extractAmount(text: string): { amount?: number; currency: string } {
 
 function extractDate(text: string): Date | null {
   const datePatterns = [
-    /(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+(\d{1,2}),?\s+(\d{4})/i,
+    /(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+(\d{1,2}),?\s+(\d{4})/i,
     /(\d{4})[-/](\d{1,2})[-/](\d{1,2})/,
     /(\d{1,2})[-/](\d{1,2})[-/](\d{4})/,
     /(\d{1,2})\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+(\d{4})/i,
@@ -132,8 +135,17 @@ function extractDate(text: string): Date | null {
   for (const pattern of datePatterns) {
     const match = text.match(pattern);
     if (match) {
-      const d = new Date(match[0]);
-      if (!isNaN(d.getTime())) return d;
+      const m = match[1] || match[2] || '';
+      const d = match[2] || match[3] || '';
+      const y = match[3] || match[1] || '';
+      const dateStr = `${m} ${d}, ${y}`;
+      if (m.length > 3) {
+        const capitalized = m.charAt(0).toUpperCase() + m.slice(1);
+        const parsed = new Date(`${capitalized} ${d}, ${y}`);
+        if (!isNaN(parsed.getTime())) return parsed;
+      }
+      const parsed = new Date(dateStr);
+      if (!isNaN(parsed.getTime())) return parsed;
     }
   }
 
@@ -180,6 +192,36 @@ function extractMerchantName(subject: string, from: string, snippet: string): st
   return emailPrefix || 'Unknown Service';
 }
 
+function extractAllDates(text: string): Date[] {
+  const dates: Date[] = [];
+  const monthPattern = '(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
+  const patterns = [
+    new RegExp(`(${monthPattern})\\s+(\\d{1,2}),?\\s+(\\d{4})`, 'gi'),
+    new RegExp(`(\\d{1,2})\\s+(${monthPattern})\\s+(\\d{4})`, 'gi'),
+  ];
+  for (const pattern of patterns) {
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      const month = (match[1] || match[2] || '').toLowerCase();
+      const day = (match[2] || match[1] || '').replace(',', '');
+      const year = match[3] || '';
+      if (!month || !day || !year) continue;
+      const monthNum = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+        .indexOf(month.substring(0, 3));
+      if (monthNum >= 0) {
+        const d = new Date(parseInt(year), monthNum, parseInt(day));
+        if (!isNaN(d.getTime())) dates.push(d);
+      }
+    }
+  }
+  return dates;
+}
+
+function formatDateShort(date: Date): string {
+  const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+}
+
 export function parseEmailSignal(
   subject: string,
   from: string,
@@ -202,12 +244,42 @@ export function parseEmailSignal(
   let trialEndDate: string | undefined;
   let renewalDate: string | undefined;
 
-  if (trialEndMatch) {
+  // Try to extract dates from full text directly
+  const allDates = extractAllDates(fullText);
+  const trialKeywords = ['trial ends', 'free trial', 'trial end'];
+  const renewKeywords = ['renews on', 'next billing', 'next payment', 'will renew', 'renewal on'];
+
+  for (const date of allDates) {
+    const dateStr = date.toISOString();
+    // Check if there's a trial-related keyword near this date
+    for (const kw of trialKeywords) {
+      const idx = fullText.indexOf(kw);
+      if (idx >= 0) {
+        const dateStrPos = fullText.indexOf(formatDateShort(date));
+        if (dateStrPos >= 0 && Math.abs(dateStrPos - idx) < 80) {
+          trialEndDate = dateStr;
+          break;
+        }
+      }
+    }
+    for (const kw of renewKeywords) {
+      const idx = fullText.indexOf(kw);
+      if (idx >= 0) {
+        const dateStrPos = fullText.indexOf(formatDateShort(date));
+        if (dateStrPos >= 0 && Math.abs(dateStrPos - idx) < 80) {
+          renewalDate = dateStr;
+          break;
+        }
+      }
+    }
+  }
+
+  // Fallback to regex-based extraction
+  if (!trialEndDate && trialEndMatch) {
     const date = extractDate(trialEndMatch[1]);
     if (date) trialEndDate = date.toISOString();
   }
-
-  if (renewMatch) {
+  if (!renewalDate && renewMatch) {
     const date = extractDate(renewMatch[1]);
     if (date) renewalDate = date.toISOString();
   }

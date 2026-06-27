@@ -14,6 +14,12 @@ import authRoutes from './routes/auth';
 import gmailRoutes from './routes/gmail';
 import subscriptionRoutes from './routes/subscriptions';
 import candidateRoutes from './routes/candidates';
+import reminderRoutes from './routes/reminders';
+import proofFileRoutes from './routes/proofFiles';
+import guideRoutes from './routes/guides';
+import settingsRoutes from './routes/settings';
+import { startReminderCron } from './services/reminderService';
+import { seedCancellationGuides } from './services/seedGuides';
 
 const app = express();
 
@@ -73,6 +79,10 @@ app.use('/api/auth', authRoutes);
 app.use('/api/gmail', gmailRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/candidates', candidateRoutes);
+app.use('/api/reminders', reminderRoutes);
+app.use('/api/proof-files', proofFileRoutes);
+app.use('/api/cancellation-guides', guideRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -82,6 +92,9 @@ app.get('/api/health', (_req, res) => {
 // Start server
 async function start() {
   await connectDatabase();
+
+  await seedCancellationGuides();
+  startReminderCron();
 
   app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
