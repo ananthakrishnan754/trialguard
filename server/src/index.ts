@@ -11,6 +11,9 @@ import { config } from './config';
 import { connectDatabase } from './config/database';
 import { configurePassport } from './config/passport';
 import authRoutes from './routes/auth';
+import gmailRoutes from './routes/gmail';
+import subscriptionRoutes from './routes/subscriptions';
+import candidateRoutes from './routes/candidates';
 
 const app = express();
 
@@ -67,6 +70,9 @@ app.use(passport.session());
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/gmail', gmailRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/candidates', candidateRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {
